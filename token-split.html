@@ -1,0 +1,1269 @@
+<title>Token Split</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access", "menu-bar"]}</script>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one 780px column. This computer's sync status, then this week's weighted usage split by person (actual vs fair, daily columns), then the running balance and the linked computers. */
+:root{
+  --bg:#F2F4F7; --surface:#FFFFFF; --sunken:#E8ECF1; --line:#D6DCE4; --fg:#121721; --muted:#566074;
+  --c1:#2B59D9; --c2:#A35D00; --c3:#0F7B6C; --c4:#8A3FB8; --c5:#C0364F;
+  --ink:#FFFFFF; --gap:#7D8798; --ok:#17784A; --warn:#B3261E; --warn-tint:#FBE4E2;
+  --font-ui:"Instrument Sans","Segoe UI",system-ui,-apple-system,sans-serif;
+  --font-num:"JetBrains Mono",ui-monospace,"Cascadia Mono",Consolas,monospace;
+  --r:12px;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0E1116; --surface:#161A21; --sunken:#1E232C; --line:#2C323D; --fg:#E7EBF1; --muted:#9AA3B2;
+    --c1:#7F9DFF; --c2:#F2A541; --c3:#4FD1B5; --c4:#C79BFF; --c5:#FF8FA3;
+    --ink:#0E1116; --gap:#6E7788; --ok:#5ACB91; --warn:#FF8A80; --warn-tint:#3A1A18;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0E1116; --surface:#161A21; --sunken:#1E232C; --line:#2C323D; --fg:#E7EBF1; --muted:#9AA3B2;
+  --c1:#7F9DFF; --c2:#F2A541; --c3:#4FD1B5; --c4:#C79BFF; --c5:#FF8FA3;
+  --ink:#0E1116; --gap:#6E7788; --ok:#5ACB91; --warn:#FF8A80; --warn-tint:#3A1A18;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{
+  background:var(--bg); color:var(--fg); font-family:var(--font-ui); font-size:15px; line-height:1.5;
+  padding-left:max(16px, env(safe-area-inset-left, 0px)); padding-right:max(16px, env(safe-area-inset-right, 0px));
+  padding-block:28px 56px;
+}
+#app{max-width:780px; margin:0 auto; display:flex; flex-direction:column; gap:16px}
+h1,h2,h3{margin:0; line-height:1.2; text-wrap:balance}
+h1{font-size:1.75rem; font-weight:700; letter-spacing:-0.015em}
+h2{font-size:1.125rem; font-weight:650}
+h3{font-size:1rem; font-weight:600}
+p{margin:0}
+.c0{--pc:var(--gap)} .c1{--pc:var(--c1)} .c2{--pc:var(--c2)} .c3{--pc:var(--c3)} .c4{--pc:var(--c4)} .c5{--pc:var(--c5)}
+.num{font-family:var(--font-num); font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}
+.small{font-size:.8125rem}
+.strong{font-weight:600}
+.sr{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
+.eyebrow{font-size:.75rem; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--muted)}
+:focus-visible{outline:2px solid var(--c1); outline-offset:2px}
+
+.top{display:flex; justify-content:space-between; align-items:flex-start; gap:12px 20px; flex-wrap:wrap}
+.brand{display:flex; flex-direction:column; gap:6px; flex:1 1 320px; min-width:0}
+.lede{color:var(--muted); max-width:62ch}
+
+.card{background:var(--surface); border:1px solid var(--line); border-radius:var(--r); padding:20px; display:flex; flex-direction:column; gap:16px; min-width:0}
+.card-head{display:flex; justify-content:space-between; align-items:baseline; gap:12px; flex-wrap:wrap}
+
+.btn{
+  font:inherit; font-size:.9rem; font-weight:600; line-height:1.2; color:var(--fg); background:var(--surface);
+  border:1px solid var(--line); border-radius:8px; padding:9px 14px; min-height:40px; cursor:pointer;
+  display:inline-flex; align-items:center; justify-content:center; gap:8px; text-align:center;
+}
+.btn:hover:not(:disabled){background:var(--sunken)}
+.btn:disabled{opacity:.45; cursor:not-allowed}
+.btn.primary{background:var(--pc, var(--fg)); color:var(--pc, var(--fg)); border-color:var(--pc, var(--fg))}
+.btn.primary{color:var(--ink)}
+.btn.primary:not([class*=" c"]){background:var(--fg); border-color:var(--fg); color:var(--bg)}
+.btn.primary:hover:not(:disabled){filter:brightness(1.12)}
+.btn.ghost{background:transparent; border-color:transparent}
+.btn.ghost:hover:not(:disabled){background:var(--sunken)}
+.btn.sm{min-height:32px; padding:5px 10px; font-size:.8125rem}
+.btn.icon{width:36px; min-height:36px; padding:0; font-size:1.15rem}
+.btn.danger{color:var(--warn); border-color:color-mix(in srgb, var(--warn) 45%, var(--line))}
+.btn.tinted{background:color-mix(in srgb, var(--pc) 10%, var(--surface)); border-color:color-mix(in srgb, var(--pc) 45%, var(--line))}
+.row{display:flex; gap:8px; flex-wrap:wrap; align-items:center}
+.row.tight{gap:4px}
+
+.pill{display:inline-flex; align-items:center; gap:6px; align-self:flex-start; font-size:.75rem; font-weight:600; padding:3px 9px; border-radius:999px; background:var(--sunken); color:var(--muted); white-space:nowrap}
+.pill.ok{background:color-mix(in srgb, var(--ok) 14%, var(--surface)); color:var(--ok)}
+.pill.warn{background:var(--warn-tint); color:var(--warn)}
+.pill.live{background:color-mix(in srgb, var(--pc) 14%, var(--surface)); color:var(--pc)}
+.chip{width:10px; height:10px; border-radius:3px; background:var(--pc, var(--gap)); flex:none; display:inline-block}
+.dot{width:8px; height:8px; border-radius:50%; background:var(--pc); flex:none; animation:pulse 2.4s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.35}}
+@media (prefers-reduced-motion: reduce){.dot{animation:none}}
+
+.notice{background:var(--sunken); border-radius:8px; padding:10px 14px; font-size:.875rem}
+.error{background:var(--warn-tint); color:var(--warn); border-radius:8px; padding:10px 14px; font-size:.875rem}
+.status{font-size:.875rem; color:var(--ok); font-weight:600}
+.status:empty{display:none}
+.hint{font-size:.8125rem; color:var(--muted); max-width:64ch}
+
+/* This computer */
+.device-card.linked{background:color-mix(in srgb, var(--pc) 6%, var(--surface)); border-color:color-mix(in srgb, var(--pc) 40%, var(--line))}
+.dev-row{display:flex; align-items:center; gap:12px 16px; flex-wrap:wrap}
+.dev-text{flex:1 1 260px; min-width:0; display:flex; flex-direction:column; gap:2px}
+.dev-title{font-weight:650; font-size:1.0625rem; display:flex; align-items:center; gap:8px}
+.dev-sub{color:var(--muted); font-size:.875rem}
+
+/* Week */
+.week-head{display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap}
+.week-title{display:flex; flex-direction:column; gap:2px; min-width:0}
+.summary{display:flex; flex-wrap:wrap; gap:4px 18px; font-size:.875rem; color:var(--muted)}
+.summary strong{color:var(--fg); font-family:var(--font-num); font-weight:600}
+.bars{display:grid; grid-template-columns:auto minmax(0, 1fr); gap:8px 12px; align-items:center}
+.bars .eyebrow{font-size:.6875rem}
+.meter{position:relative; height:22px; border-radius:6px; background:var(--sunken); overflow:hidden}
+.meter.fair{height:10px; border-radius:4px}
+.meter.mini{height:8px; border-radius:4px}
+.seg{position:absolute; top:0; bottom:0; background:var(--pc, var(--gap))}
+.seg + .seg{box-shadow:inset 2px 0 0 var(--surface)}
+.meter.fair .seg{opacity:.55}
+.legend{display:flex; flex-wrap:wrap; gap:4px 16px; font-size:.8125rem}
+.legend span{display:inline-flex; align-items:center; gap:6px}
+
+.people{display:grid; gap:12px; grid-template-columns:repeat(2, minmax(0, 1fr))}
+.people.n1{grid-template-columns:minmax(0, 1fr)}
+.people.n3, .people.n5{grid-template-columns:repeat(3, minmax(0, 1fr))}
+@media (max-width:640px){ .people.n3, .people.n5{grid-template-columns:minmax(0, 1fr)} }
+@media (max-width:460px){ .people{grid-template-columns:minmax(0, 1fr)} }
+.person{border:1px solid var(--line); border-radius:var(--r); padding:16px; display:flex; flex-direction:column; gap:6px; min-width:0}
+.person.is-live{border-color:color-mix(in srgb, var(--pc) 55%, var(--line)); background:color-mix(in srgb, var(--pc) 6%, var(--surface))}
+.person-head{display:flex; align-items:center; gap:8px; min-width:0}
+.person-head h3{overflow-wrap:anywhere}
+.big{font-size:2rem; font-weight:600; line-height:1.1}
+.person .meta{font-size:.8125rem; color:var(--muted); overflow-wrap:anywhere}
+.person-foot{margin-top:auto; padding-top:6px; display:flex; flex-wrap:wrap; gap:6px}
+
+.chart{display:flex; flex-direction:column; gap:6px}
+.chart-top{display:flex; justify-content:space-between; gap:12px; font-size:.75rem; color:var(--muted)}
+.days{display:grid; grid-template-columns:repeat(7, minmax(0, 1fr)); gap:8px; height:120px; border-bottom:1px solid var(--line); background-image:linear-gradient(var(--line) 1px, transparent 1px); background-size:100% 50%; background-position:0 0}
+.dcol{display:flex; flex-direction:column; justify-content:flex-end; min-width:0}
+.dstack{display:flex; flex-direction:column-reverse; border-radius:4px 4px 0 0; overflow:hidden; min-height:0}
+.dseg{background:var(--pc)}
+.dseg + .dseg{box-shadow:inset 0 -2px 0 var(--surface)}
+.dlabels{display:grid; grid-template-columns:repeat(7, minmax(0, 1fr)); gap:8px; font-size:.75rem; color:var(--muted); text-align:center}
+.dlabels .today{color:var(--fg); font-weight:600}
+
+/* Tables */
+.table-wrap{overflow-x:auto}
+table{width:100%; border-collapse:collapse; font-size:.875rem; min-width:440px}
+th{text-align:left; font-size:.6875rem; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); padding:6px 8px; border-bottom:1px solid var(--line)}
+td{padding:10px 8px; border-bottom:1px solid var(--line); vertical-align:top}
+tbody tr:last-child td{border-bottom:0}
+th.r, td.r{text-align:right; white-space:nowrap}
+.who{display:flex; align-items:center; gap:8px; font-weight:600}
+.verdict{font-weight:600}
+.weeks{display:flex; flex-direction:column; gap:2px}
+.week-row{
+  display:grid; grid-template-columns:4.5em minmax(60px, 1fr) auto; gap:12px; align-items:center; width:100%;
+  padding:8px; border-radius:8px; border:1px solid transparent; background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer;
+}
+.week-row:hover{background:var(--sunken)}
+.week-row.on{border-color:var(--line); background:var(--sunken)}
+.wk{font-size:.8125rem; font-weight:600}
+.wk-nums{display:flex; gap:10px; font-size:.8125rem; flex-wrap:wrap; justify-content:flex-end}
+.wk-nums span{display:inline-flex; align-items:center; gap:4px}
+@media (max-width:480px){ .week-row{grid-template-columns:4.5em minmax(0, 1fr)} .wk-nums{grid-column:1 / -1; justify-content:flex-start} }
+
+/* Computers */
+.devices{display:flex; flex-direction:column}
+.device{display:flex; align-items:center; gap:10px 14px; flex-wrap:wrap; padding:12px 0; border-top:1px solid var(--line)}
+.device:first-child{border-top:0; padding-top:0}
+.device-main{flex:1 1 260px; min-width:0; display:flex; flex-direction:column; gap:2px}
+.device-name{font-weight:600; display:flex; align-items:center; gap:8px; flex-wrap:wrap}
+.confirm{display:inline-flex; align-items:center; gap:4px; font-size:.8125rem; font-weight:600; flex-wrap:wrap}
+
+.how p, .how li{max-width:66ch}
+.how ul{margin:0; padding-left:1.2em; display:flex; flex-direction:column; gap:8px}
+
+/* Settings */
+fieldset{border:0; padding:0; margin:0; display:flex; flex-direction:column; gap:10px; min-width:0}
+legend{padding:0; margin-bottom:6px; font-size:.75rem; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--muted)}
+label{font-size:.8125rem; font-weight:600}
+.set-form{display:flex; flex-direction:column; gap:22px}
+.ppl-list{display:flex; flex-direction:column; gap:8px}
+.ppl-row{display:flex; align-items:center; gap:10px; flex-wrap:wrap}
+.ppl-row .name-in{flex:1 1 160px}
+.pct-field{display:flex; align-items:center; gap:6px}
+input[type="text"], input[type="date"], select{
+  font:inherit; color:var(--fg); background:var(--bg); border:1px solid var(--line); border-radius:8px;
+  padding:8px 10px; min-height:40px; min-width:0; max-width:100%;
+}
+.share-in{width:5.5em; font-family:var(--font-num)}
+.radio{display:inline-flex; align-items:center; gap:6px; font-weight:500; font-size:.875rem; cursor:pointer}
+.hint.bad{color:var(--warn); font-weight:600}
+</style>
+
+<div id="app"></div>
+
+<script>
+(() => {
+  "use strict";
+
+  /* ================= constants ================= */
+  const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  const DAYS_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const MAX_PEOPLE = 5;
+  const DAY = 864e5;
+  const HORIZON = 35 * DAY;
+  const LIVE_MS = 4 * 60 * 1000;
+  const SCAN_EVERY = 60 * 1000;
+  const DEFAULT_SINCE = new Date(2026, 10, 29).getTime();
+  const FAM = { fable: "Fable", opus: "Opus", sonnet: "Sonnet", haiku: "Haiku", other: "Other" };
+  const STATE_DIR = "~/.token-split";
+  const STATE_FILE = STATE_DIR + "/state.json";
+  const LOG_ROOT = "~/.claude/projects";
+  const app = document.getElementById("app");
+
+  /* API list prices, USD per million tokens: [pattern, input, output, cache read]. Cache writes: 1.25x input (5 min), 2x input (1 h). */
+  const PRICES = [
+    [/fable-5-2|mythos-5-2/, 8, 40, 0.2],
+    [/fable-5|mythos-5/, 10, 50, 1],
+    [/opus-5-5/, 4, 20, 0.2],
+    [/opus-5|opus-4-[5-9]/, 5, 25, 0.5],
+    [/opus-4-\d{8}|opus-4-[01]|opus-3|3-opus/, 15, 75, 1.5],
+    [/sonnet-5-5/, 2, 10, 0.1],
+    [/sonnet-5/, 2, 10, 0.2],
+    [/sonnet-4|sonnet-3|\d-sonnet/, 3, 15, 0.3],
+    [/haiku-5-5/, 0.1, 0.5, 0.01],
+    [/haiku-4-5/, 1, 5, 0.1],
+    [/haiku-3|\d-haiku/, 0.8, 4, 0.08],
+    [/fable|mythos/, 8, 40, 0.2],
+    [/opus/, 4, 20, 0.2],
+    [/sonnet/, 2, 10, 0.1],
+    [/haiku/, 0.1, 0.5, 0.01],
+  ];
+
+  /* ================= state ================= */
+  function defaultSettings() {
+    return {
+      people: [{ id: "p1", name: "Person 1", share: 50 }, { id: "p2", name: "Person 2", share: 50 }],
+      split: "even", weekStart: 1, since: DEFAULT_SINCE,
+    };
+  }
+  const S = {
+    db: null, conn: "connecting", connErr: "",
+    settings: defaultSettings(), devices: [],
+    got: { settings: false, devices: false },
+    weekOffset: 0, busy: false,
+    ui: { draft: null, err: "", msg: "", focus: null, confirmDev: null, changePerson: false },
+  };
+  const D = {
+    desk: null, mode: "loading", installState: null, perm: null, platform: "", hostname: "", logRootWin: "",
+    local: null, seen: {}, ready: false, scanning: false, firstScan: false, lastScan: 0, lastAdded: 0,
+    scanErr: "", warn: "", skipped: 0, timer: null, tray: false, trayIcon: "", pushed: false, needPush: false, dirtyMeta: false,
+  };
+
+  /* ================= helpers ================= */
+  function h(tag, props, ...kids) {
+    const el = document.createElement(tag);
+    if (props) {
+      for (const [k, v] of Object.entries(props)) {
+        if (v === null || v === undefined || v === false) continue;
+        if (k === "class") el.className = v;
+        else if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2), v);
+        else el.setAttribute(k, v === true ? "" : String(v));
+      }
+    }
+    for (const c of kids.flat(Infinity)) {
+      if (c === null || c === undefined || c === false || c === "") continue;
+      el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+    }
+    return el;
+  }
+  const num = (x) => { const n = Number(x); return Number.isFinite(n) ? n : 0; };
+  const r1 = (n) => Math.round(n * 10) / 10;
+  const r4 = (n) => Math.round(n * 1e4) / 1e4;
+  const pad = (n) => String(n).padStart(2, "0");
+  function fmtNum(n) { const v = r1(n); return (v === 0 ? 0 : v).toLocaleString(undefined, { maximumFractionDigits: 1 }); }
+  const pct = (n) => fmtNum(n) + "%";
+  function fmtUsd(n) {
+    if (n >= 100) return "$" + Math.round(n).toLocaleString();
+    return "$" + n.toFixed(2);
+  }
+  function fmtTok(n) {
+    if (n >= 1e9) return fmtNum(n / 1e9) + "B";
+    if (n >= 1e6) return fmtNum(n / 1e6) + "M";
+    if (n >= 1e3) return Math.round(n / 1e3) + "K";
+    return String(Math.round(n));
+  }
+  const fmtDay = (ts) => new Date(ts).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+  const fmtShortDay = (ts) => new Date(ts).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  const fmtTime = (ts) => new Date(ts).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  function fmtAgo(ts) {
+    if (!ts) return "never";
+    const m = Math.round((Date.now() - ts) / 60000);
+    if (m < 1) return "just now";
+    if (m < 60) return `${m} min ago`;
+    if (m < 48 * 60) return `${Math.round(m / 60)} h ago`;
+    return fmtDay(ts);
+  }
+  const ago = (ts) => h("span", { class: "ago", "data-ts": String(ts || 0) }, fmtAgo(ts));
+  const COUNT = ["no", "one", "two", "three", "four", "five"];
+  const shortErr = (e) => String((e && e.message) || e || "unknown error").slice(0, 160);
+
+  function dayKey(ts) { const d = new Date(ts); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
+  function keyToDate(k) { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d); }
+  function weekStartDate(date) {
+    const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+    d.setDate(d.getDate() - ((d.getDay() - S.settings.weekStart + 7) % 7));
+    return d;
+  }
+  function weekKeys(start) { const keys = []; for (let i = 0; i < 7; i++) { const d = new Date(start); d.setDate(d.getDate() + i); keys.push(dayKey(d.getTime())); } return keys; }
+  function viewedWeek() {
+    const start = weekStartDate(new Date());
+    start.setDate(start.getDate() + 7 * S.weekOffset);
+    const end = new Date(start); end.setDate(end.getDate() + 7);
+    return { start: start.getTime(), end: end.getTime(), keys: weekKeys(start) };
+  }
+
+  /* ================= people & settings ================= */
+  const isPid = (x) => typeof x === "string" && /^p[1-5]$/.test(x);
+  function readSettings(d) {
+    const s = defaultSettings();
+    if (!d || typeof d !== "object") return s;
+    if (Array.isArray(d.people)) {
+      const seen = new Set(), ppl = [];
+      for (const p of d.people) {
+        if (!p || !isPid(p.id) || seen.has(p.id)) continue;
+        seen.add(p.id);
+        const name = typeof p.name === "string" && p.name.trim() ? p.name.trim().slice(0, 30) : "Person " + p.id.slice(1);
+        const share = Number(p.share);
+        ppl.push({ id: p.id, name, share: Number.isFinite(share) && share > 0 ? share : 1 });
+        if (ppl.length >= MAX_PEOPLE) break;
+      }
+      if (ppl.length) s.people = ppl;
+    }
+    s.split = d.split === "custom" ? "custom" : "even";
+    const ws = Number(d.weekStart);
+    if (Number.isInteger(ws) && ws >= 0 && ws <= 6) s.weekStart = ws;
+    const since = Number(d.since);
+    if (Number.isFinite(since) && since > 0) s.since = since;
+    return s;
+  }
+  function sharePct(id, st) {
+    st = st || S.settings;
+    const ppl = st.people;
+    if (!ppl.some((p) => p.id === id)) return 0;
+    if (st.split !== "custom") return 100 / ppl.length;
+    const sum = ppl.reduce((a, p) => a + (p.share > 0 ? p.share : 0), 0);
+    const p = ppl.find((x) => x.id === id);
+    return sum > 0 ? (p.share / sum) * 100 : 0;
+  }
+  const nameOf = (id) => { const p = S.settings.people.find((x) => x.id === id); return p ? p.name : "Nobody yet"; };
+  const colorClass = (id) => (isPid(id) ? "c" + id.slice(1) : "c0");
+  const linked = (id) => S.devices.some((d) => d.person === id);
+
+  /* ================= shared data ================= */
+  function zero() { return { c: 0, i: 0, o: 0, w: 0, r: 0, n: 0, m: {} }; }
+  function addInto(t, d) {
+    t.c += d.c; t.i += d.i; t.o += d.o; t.w += d.w; t.r += d.r; t.n += d.n;
+    for (const [f, v] of Object.entries(d.m || {})) t.m[f] = (t.m[f] || 0) + v;
+  }
+  function readDevice(id, d) {
+    if (!d || typeof d !== "object") return null;
+    const days = {};
+    if (d.days && typeof d.days === "object") {
+      for (const [k, v] of Object.entries(d.days)) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || !v || typeof v !== "object") continue;
+        const m = {};
+        if (v.m && typeof v.m === "object") for (const f of Object.keys(FAM)) if (num(v.m[f]) > 0) m[f] = num(v.m[f]);
+        days[k] = { c: Math.max(0, num(v.c)), i: num(v.i), o: num(v.o), w: num(v.w), r: num(v.r), n: num(v.n), m };
+      }
+    }
+    return {
+      id, person: isPid(d.person) ? d.person : null,
+      label: typeof d.label === "string" && d.label.trim() ? d.label.trim().slice(0, 60) : "Computer",
+      platform: typeof d.platform === "string" ? d.platform.slice(0, 20) : "",
+      lastActivity: num(d.lastActivity), updatedAt: num(d.updatedAt), days,
+    };
+  }
+  function byPersonDay() {
+    const out = {};
+    for (const p of S.settings.people) out[p.id] = {};
+    const sk = dayKey(S.settings.since);
+    for (const dev of S.devices) {
+      if (!dev.person || !out[dev.person]) continue;
+      for (const [k, d] of Object.entries(dev.days)) {
+        if (k < sk) continue;
+        const t = out[dev.person][k] || (out[dev.person][k] = zero());
+        addInto(t, d);
+      }
+    }
+    return out;
+  }
+  function sumKeys(map, keys) { const t = zero(); for (const k of keys) if (map && map[k]) addInto(t, map[k]); return t; }
+  const isLive = (pid) => S.devices.some((d) => d.person === pid && Date.now() - d.lastActivity < LIVE_MS);
+  function mixText(m, c) {
+    if (!(c > 0)) return "";
+    return Object.entries(m).filter(([, v]) => v / c >= 0.01).sort((a, b) => b[1] - a[1])
+      .map(([f, v]) => `${FAM[f] || f} ${Math.round((v / c) * 100)}%`).join(" · ");
+  }
+
+  /* ================= writes ================= */
+  const canWrite = () => !!S.db && S.got.settings && S.conn !== "error";
+  const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+  async function tryTwice(fn) {
+    try { return await fn(); }
+    catch (e) {
+      if (e && e.code === "unavailable") { await sleep(300 + Math.random() * 700); return await fn(); }
+      throw e;
+    }
+  }
+  function errText(e) {
+    const c = e && e.code;
+    if (c === "invalid_argument" || c === "transform_error") return "The ledger didn't accept that change, so nothing was saved. This view may be read-only.";
+    if (c === "resource_exhausted") return "Too many changes at once. Wait a few seconds and try again.";
+    if (c === "quota_exceeded") return "The ledger is full. Remove an old computer, then try again.";
+    if (c === "revoked" || c === "not_granted" || c === "capability_disabled" || c === "capability_removed") return "This page lost access to the ledger. Reload it.";
+    return "Couldn't reach the shared ledger. Check your connection and try again.";
+  }
+  async function act(fn, msg) {
+    if (!canWrite() || S.busy) return;
+    S.busy = true; S.ui.err = ""; S.ui.msg = ""; render();
+    try { await fn(); S.ui.msg = msg; }
+    catch (e) { S.ui.err = errText(e); }
+    finally { S.busy = false; render(); }
+  }
+  function removeDevice(dev) {
+    act(async () => { await tryTwice(() => S.db.doc("devices/" + dev.id).delete()); S.ui.confirmDev = null; }, `Removed ${dev.label}.`);
+  }
+
+  /* ================= log reading (desktop app only) ================= */
+  function hash53(str) {
+    let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+    for (let i = 0; i < str.length; i++) { const ch = str.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677); }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507); h1 ^= Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507); h2 ^= Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+  }
+  function priceOf(model, i, o, w5, w1, cr, fast) {
+    const m = String(model || "").toLowerCase();
+    let row = null;
+    for (const p of PRICES) if (p[0].test(m)) { row = p; break; }
+    if (!row) row = [null, 4, 20, 0.2];
+    const [, inp, out, read] = row;
+    const cost = (i * inp + o * out + w5 * inp * 1.25 + w1 * inp * 2 + cr * read) / 1e6;
+    return fast ? cost * 2 : cost;
+  }
+  function familyOf(model) {
+    const m = String(model || "").toLowerCase();
+    if (/fable|mythos/.test(m)) return "fable";
+    if (/opus/.test(m)) return "opus";
+    if (/sonnet/.test(m)) return "sonnet";
+    if (/haiku/.test(m)) return "haiku";
+    return "other";
+  }
+  function strAt(s, at) { if (at < 0) return ""; const e = s.indexOf('"', at); return e < 0 ? "" : s.slice(at, e); }
+  function fromFullLine(line) {
+    let o;
+    try { o = JSON.parse(line); } catch (_) { return null; }
+    if (!o || o.type !== "assistant" || !o.message || !o.message.usage) return null;
+    return { ts: o.timestamp || "", model: o.message.model || "", id: o.message.id || o.uuid || "", rq: o.requestId || "", usage: o.message.usage };
+  }
+  /* Pulls only the fields we need out of one transcript line, without parsing the whole (often huge) line. */
+  function extractLine(line) {
+    const ui = line.lastIndexOf('"usage":{"input_tokens"');
+    if (ui < 0) return null;
+    const mi = line.indexOf('"message":{"model":"');
+    if (mi < 0) return line.indexOf('"type":"assistant"') >= 0 ? fromFullLine(line) : null;
+    const model = strAt(line, mi + 20);
+    const ii = line.indexOf('"id":"', mi);
+    const ri = line.lastIndexOf('"requestId":"');
+    const ti = line.lastIndexOf('"timestamp":"');
+    const s = ui + 8;
+    let depth = 0, e = -1;
+    for (let k = s; k < line.length; k++) {
+      const ch = line.charCodeAt(k);
+      if (ch === 123) depth++;
+      else if (ch === 125) { depth--; if (depth === 0) { e = k; break; } }
+    }
+    if (e < 0) return null;
+    let usage;
+    try { usage = JSON.parse(line.slice(s, e + 1)); } catch (_) { return null; }
+    return { ts: ti >= 0 ? strAt(line, ti + 13) : "", model, id: ii >= 0 ? strAt(line, ii + 6) : "", rq: ri >= 0 ? strAt(line, ri + 13) : "", usage };
+  }
+  function fromPsLine(line) {
+    if (line.charAt(0) === "L") return fromFullLine(line.slice(2));
+    const p = line.split("\t");
+    if (p.length < 6) return null;
+    let usage;
+    try { usage = JSON.parse(p.slice(5).join("\t")); } catch (_) { return null; }
+    return { ts: p[1], model: p[2], id: p[3], rq: p[4], usage };
+  }
+  function ingest(recs, horizon) {
+    const L = D.local, now = Date.now();
+    let added = 0;
+    for (const r of recs) {
+      if (!r) continue;
+      const ts = Date.parse(r.ts);
+      if (!Number.isFinite(ts) || ts < horizon || ts > now + DAY) continue;
+      const u = r.usage || {};
+      const i = num(u.input_tokens), o = num(u.output_tokens), cr = num(u.cache_read_input_tokens);
+      const cc = u.cache_creation && typeof u.cache_creation === "object" ? u.cache_creation : {};
+      const w1 = num(cc.ephemeral_1h_input_tokens);
+      let w5 = num(cc.ephemeral_5m_input_tokens);
+      const wt = num(u.cache_creation_input_tokens);
+      if (w1 + w5 < wt) w5 += wt - w1 - w5;
+      if (i + o + cr + w1 + w5 === 0) continue;
+      const day = dayKey(ts);
+      const key = hash53(r.id || r.rq ? `${r.id}|${r.rq}` : `${r.ts}|${r.model}|${i}|${o}`);
+      const set = D.seen[day] || (D.seen[day] = new Set());
+      if (set.has(key)) continue;
+      set.add(key);
+      const cost = priceOf(r.model, i, o, w5, w1, cr, u.speed === "fast");
+      const d = L.days[day] || (L.days[day] = { c: 0, i: 0, o: 0, w: 0, r: 0, n: 0, m: {} });
+      d.c += cost; d.i += i; d.o += o; d.w += w1 + w5; d.r += cr; d.n += 1;
+      const f = familyOf(r.model);
+      d.m[f] = (d.m[f] || 0) + cost;
+      if (ts > L.lastActivity) L.lastActivity = ts;
+      added++;
+    }
+    return added;
+  }
+
+  /* Windows: one read-only PowerShell pass that reads only the new bytes of each log and prints the token fields. */
+  const PS_SCRIPT = [
+    "$ErrorActionPreference = 'Stop'",
+    "$enc = New-Object System.Text.UTF8Encoding($false)",
+    "[Console]::OutputEncoding = $enc",
+    "$T = [string][char]9",
+    "$cfg = [Console]::In.ReadToEnd() | ConvertFrom-Json",
+    "$root = [string]$cfg.root",
+    "$cut = [DateTimeOffset]::FromUnixTimeMilliseconds([int64]$cfg.since).UtcDateTime",
+    "$known = @{}",
+    "if ($cfg.known -ne $null) { foreach ($p in $cfg.known.PSObject.Properties) { $known[$p.Name] = [int64]$p.Value } }",
+    "$ord = [System.StringComparison]::Ordinal",
+    "$out = [Console]::Out",
+    "function Get-Str([string]$s, [int]$at) { if ($at -lt 0) { return '' }; $e = $s.IndexOf('\"', $at, $ord); if ($e -lt 0) { return '' }; return $s.Substring($at, $e - $at) }",
+    "if (-not (Test-Path -LiteralPath $root)) { $out.WriteLine('D'); exit 0 }",
+    "$files = @(Get-ChildItem -LiteralPath $root -Recurse -File -Filter '*.jsonl' -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTimeUtc -ge $cut })",
+    "foreach ($f in $files) {",
+    "  $path = $f.FullName; $size = [int64]$f.Length; $off = [int64]0",
+    "  if ($known.ContainsKey($path)) { $off = $known[$path] }",
+    "  if ($off -gt $size) { $off = 0 }",
+    "  if ($off -eq $size) { continue }",
+    "  try {",
+    "    $fs = [System.IO.File]::Open($path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)",
+    "    try {",
+    "      [void]$fs.Seek($off, [System.IO.SeekOrigin]::Begin)",
+    "      $len = [int]($size - $off)",
+    "      $buf = New-Object byte[] $len",
+    "      $got = 0",
+    "      while ($got -lt $len) { $r = $fs.Read($buf, $got, $len - $got); if ($r -le 0) { break }; $got += $r }",
+    "    } finally { $fs.Dispose() }",
+    "    $end = $got",
+    "    while ($end -gt 0 -and $buf[$end - 1] -ne 10) { $end-- }",
+    "    if ($end -gt 0) {",
+    "      $text = $enc.GetString($buf, 0, $end)",
+    "      foreach ($line in $text.Split([char]10)) {",
+    "        $ui = $line.LastIndexOf('\"usage\":{\"input_tokens\"', $ord)",
+    "        if ($ui -lt 0) { continue }",
+    "        $mi = $line.IndexOf('\"message\":{\"model\":\"', $ord)",
+    "        if ($mi -lt 0) { if ($line.IndexOf('\"type\":\"assistant\"', $ord) -ge 0) { $out.WriteLine('L' + $T + $line.TrimEnd([char]13)) }; continue }",
+    "        $model = Get-Str $line ($mi + 20)",
+    "        $ii = $line.IndexOf('\"id\":\"', $mi, $ord); $id = ''; if ($ii -ge 0) { $id = Get-Str $line ($ii + 6) }",
+    "        $ri = $line.LastIndexOf('\"requestId\":\"', $ord); $rq = ''; if ($ri -ge 0) { $rq = Get-Str $line ($ri + 13) }",
+    "        $ti = $line.LastIndexOf('\"timestamp\":\"', $ord); $ts = ''; if ($ti -ge 0) { $ts = Get-Str $line ($ti + 13) }",
+    "        $s = $ui + 8; $d = 0; $e = -1",
+    "        for ($k = $s; $k -lt $line.Length; $k++) { $ch = $line[$k]; if ($ch -eq [char]123) { $d++ } elseif ($ch -eq [char]125) { $d--; if ($d -eq 0) { $e = $k; break } } }",
+    "        if ($e -lt 0) { continue }",
+    "        $out.WriteLine('U' + $T + $ts + $T + $model + $T + $id + $T + $rq + $T + $line.Substring($s, $e - $s + 1))",
+    "      }",
+    "    }",
+    "    $out.WriteLine('F' + $T + $path + $T + $size + $T + ($off + $end))",
+    "  } catch { $out.WriteLine('E' + $T + $path) }",
+    "}",
+    "$out.WriteLine('D')",
+  ].join("\n");
+  function psEncoded() {
+    const s = PS_SCRIPT;
+    const bytes = new Uint8Array(s.length * 2);
+    for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); bytes[2 * i] = c & 255; bytes[2 * i + 1] = c >> 8; }
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(bin);
+  }
+  function runWindowsScan(cfg) {
+    return new Promise((resolve, reject) => {
+      let cp;
+      try {
+        cp = D.desk.childProcess.spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", psEncoded()]);
+      } catch (e) { reject(e); return; }
+      const recs = [], files = [], errs = [];
+      let buf = "", done = false, settled = false;
+      const handle = (line) => {
+        if (!line) return;
+        const t = line.charAt(0);
+        if (t === "U" || t === "L") recs.push(fromPsLine(line));
+        else if (t === "F") files.push(line.split("\t"));
+        else if (t === "E") errs.push(line.split("\t")[1] || "");
+        else if (t === "D") done = true;
+      };
+      const killer = setTimeout(() => { cp.kill().catch(() => {}); }, 10 * 60 * 1000);
+      cp.stdout.on("data", (chunk) => {
+        buf += chunk;
+        let i;
+        while ((i = buf.indexOf("\n")) >= 0) { handle(buf.slice(0, i).replace(/\r$/, "")); buf = buf.slice(i + 1); }
+      });
+      cp.stderr.on("data", () => {});
+      cp.on("error", (e) => { clearTimeout(killer); if (!settled) { settled = true; reject(e); } });
+      cp.on("exit", (code) => {
+        clearTimeout(killer);
+        if (buf) handle(buf.replace(/\r$/, ""));
+        if (!settled) { settled = true; resolve({ recs, files, errs, done, code }); }
+      });
+      cp.stdin.write(JSON.stringify(cfg)).then(() => cp.stdin.end()).catch(() => {});
+    });
+  }
+  /* Everywhere else: plain file reads through the desktop app. */
+  async function runFsScan(cfg) {
+    const fs = D.desk.fs;
+    const list = [];
+    const walk = async (dir, depth) => {
+      let ents;
+      try { ents = await fs.readdir(dir); } catch (_) { return; }
+      for (const e of ents) {
+        const p = dir + "/" + e.name;
+        if (e.isDirectory && depth < 4) await walk(p, depth + 1);
+        else if (e.isFile && e.name.endsWith(".jsonl")) list.push(p);
+      }
+    };
+    await walk(LOG_ROOT, 0);
+    const recs = [], files = [], errs = [];
+    const dec = new TextDecoder();
+    for (const p of list) {
+      let st;
+      try { st = await fs.stat(p); } catch (_) { continue; }
+      if (st.mtimeMs < cfg.since) continue;
+      let off = num(cfg.known[p]);
+      if (off > st.size) off = 0;
+      if (off === st.size) continue;
+      let bytes;
+      try { bytes = await fs.readFile(p); } catch (_) { errs.push(p); continue; }
+      let end = bytes.length;
+      while (end > off && bytes[end - 1] !== 10) end--;
+      if (end > off) for (const line of dec.decode(bytes.subarray(off, end)).split("\n")) { const r = extractLine(line); if (r) recs.push(r); }
+      files.push(["F", p, String(st.size), String(Math.max(end, off))]);
+      await sleep(0);
+    }
+    return { recs, files, errs, done: true, code: 0 };
+  }
+
+  async function loadLocal() {
+    const fs = D.desk.fs;
+    let st = null, raw = null;
+    try { raw = await fs.readFile(STATE_FILE, "utf8"); st = JSON.parse(raw); } catch (_) { st = null; }
+    if (!st || typeof st !== "object" || st.v !== 1) {
+      const m = raw && /"deviceId":"(d-[a-z0-9]+)"/.exec(raw);
+      st = { v: 1, deviceId: m ? m[1] : newDeviceId(), person: null, scanSince: null, files: {}, seen: {}, days: {}, lastActivity: 0 };
+    }
+    if (typeof st.deviceId !== "string" || !/^d-[a-z0-9]+$/.test(st.deviceId)) st.deviceId = newDeviceId();
+    if (!isPid(st.person)) st.person = null;
+    for (const k of ["files", "seen", "days"]) if (!st[k] || typeof st[k] !== "object") st[k] = {};
+    st.lastActivity = num(st.lastActivity);
+    D.seen = {};
+    for (const [k, arr] of Object.entries(st.seen)) if (Array.isArray(arr)) D.seen[k] = new Set(arr);
+    return st;
+  }
+  function newDeviceId() {
+    const a = new Uint8Array(8);
+    crypto.getRandomValues(a);
+    return "d-" + Array.from(a, (b) => b.toString(36)).join("").slice(0, 14);
+  }
+  async function saveLocal() {
+    const fs = D.desk.fs, L = D.local;
+    const seen = {};
+    for (const [k, set] of Object.entries(D.seen)) seen[k] = Array.from(set);
+    L.seen = seen;
+    await fs.mkdir(STATE_DIR, { recursive: true });
+    await fs.writeFile(STATE_FILE + ".tmp", JSON.stringify(L), "utf8");
+    await fs.rename(STATE_FILE + ".tmp", STATE_FILE);
+  }
+  function prune(horizon) {
+    const hk = dayKey(horizon);
+    for (const k of Object.keys(D.seen)) if (k < hk) delete D.seen[k];
+    const keep = dayKey(Date.now() - 400 * DAY);
+    for (const k of Object.keys(D.local.days)) if (k < keep) delete D.local.days[k];
+  }
+  async function pushDevice() {
+    if (!S.db || S.conn === "error") { D.needPush = true; return; }
+    const L = D.local;
+    const days = {};
+    for (const k of Object.keys(L.days).sort().slice(-180)) {
+      const d = L.days[k], m = {};
+      for (const [f, v] of Object.entries(d.m || {})) m[f] = r4(v);
+      days[k] = { c: r4(d.c), i: d.i, o: d.o, w: d.w, r: d.r, n: d.n, m };
+    }
+    try {
+      await tryTwice(() => S.db.doc("devices/" + L.deviceId).set({
+        v: 1, person: L.person, label: D.hostname || "Computer", platform: D.platform || "",
+        since: L.scanSince, lastActivity: L.lastActivity, updatedAt: Date.now(), days,
+      }));
+      D.pushed = true; D.dirtyMeta = false; D.needPush = false;
+    } catch (e) {
+      D.needPush = true;
+      D.scanErr = "Counted on this computer, but couldn't save to the shared ledger. " + errText(e);
+    }
+  }
+  function scheduleScan(ms) { clearTimeout(D.timer); D.timer = setTimeout(scan, ms); }
+  async function scan() {
+    if (D.scanning) return;
+    if (!D.ready || !D.local || !D.local.person || !S.got.settings || D.perm !== "granted") { scheduleScan(SCAN_EVERY); return; }
+    D.scanning = true; D.scanErr = ""; render();
+    const L = D.local;
+    try {
+      const since = S.settings.since;
+      if (L.scanSince !== since) {
+        L.scanSince = since; L.files = {}; L.days = {}; L.lastActivity = 0; D.seen = {};
+        D.firstScan = true; D.dirtyMeta = true; render();
+      }
+      const horizon = Math.max(since, Date.now() - HORIZON);
+      let res = null;
+      if (D.platform === "win32" && D.logRootWin) {
+        try {
+          res = await runWindowsScan({ root: D.logRootWin, since: horizon, known: L.files });
+          if (!res.done) { D.warn = "The fast log reader stopped early, so the slower one ran instead."; res = null; }
+          else D.warn = "";
+        } catch (e) { D.warn = "The fast log reader couldn't start (" + shortErr(e) + "), so the slower one ran instead."; res = null; }
+      }
+      if (!res) res = await runFsScan({ since: horizon, known: L.files });
+      const added = ingest(res.recs, horizon);
+      for (const f of res.files) { const off = Number(f[3]); if (f[1] && Number.isFinite(off)) L.files[f[1]] = off; }
+      D.skipped = res.errs.length;
+      prune(horizon);
+      D.lastScan = Date.now(); D.lastAdded = added; D.firstScan = false;
+      if (added > 0 || res.files.length > 0 || D.dirtyMeta) await saveLocal();
+      if (added > 0 || D.dirtyMeta || !D.pushed || D.needPush) await pushDevice();
+    } catch (e) {
+      D.scanErr = "Couldn't read Claude Code's logs: " + shortErr(e);
+    } finally {
+      D.scanning = false; render(); updateTray(); scheduleScan(SCAN_EVERY);
+    }
+  }
+  async function choosePerson(pid) {
+    D.local.person = pid; D.dirtyMeta = true; S.ui.changePerson = false;
+    try { await saveLocal(); } catch (e) { D.scanErr = "Couldn't save this computer's choice: " + shortErr(e); }
+    render(); scheduleScan(200);
+  }
+
+  /* ================= desktop app shell ================= */
+  function drawIcon(size) {
+    const c = document.createElement("canvas");
+    c.width = c.height = size;
+    const g = c.getContext("2d"), s = size / 256;
+    const rr = (x, y, w, hh, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + hh, r); g.arcTo(x + w, y + hh, x, y + hh, r); g.arcTo(x, y + hh, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+    g.fillStyle = "#151A24"; rr(0, 0, 256 * s, 256 * s, 56 * s); g.fill();
+    g.fillStyle = "#7F9DFF"; rr(60 * s, 96 * s, 56 * s, 112 * s, 10 * s); g.fill();
+    g.fillStyle = "#F2A541"; rr(140 * s, 76 * s, 56 * s, 132 * s, 10 * s); g.fill();
+    g.fillStyle = "#E7EBF1"; g.fillRect(40 * s, 122 * s, 176 * s, 10 * s);
+    return c.toDataURL("image/png");
+  }
+  function trayText() {
+    const L = D.local;
+    if (!L || !L.person) return "Pick whose computer this is";
+    const w = viewedWeekNow(), bpd = byPersonDay();
+    let total = 0;
+    for (const p of S.settings.people) total += sumKeys(bpd[p.id], w.keys).c;
+    const mine = sumKeys(bpd[L.person], w.keys).c;
+    const share = total > 0 ? (mine / total) * 100 : 0;
+    return `${nameOf(L.person)}: ${pct(share)} of this week, fair share ${pct(sharePct(L.person))}`.slice(0, 100);
+  }
+  function viewedWeekNow() { const start = weekStartDate(new Date()); return { keys: weekKeys(start) }; }
+  async function setupTray() {
+    try { if ((await D.desk.permissions.state("menu-bar")) !== "granted") return; } catch (_) { return; }
+    D.trayIcon = drawIcon(32); D.tray = true; updateTray();
+  }
+  async function updateTray() {
+    if (!D.tray) return;
+    try {
+      await D.desk.tray.set({
+        icon: D.trayIcon, iconIsTemplate: false, toolTip: trayText(),
+        menu: [
+          { label: "Check now", click: () => scheduleScan(0) },
+          { label: "Show window", click: () => { D.desk.window.show().catch(() => {}); } },
+        ],
+      });
+    } catch (_) { D.tray = false; }
+  }
+  async function startEngine() {
+    if (D.ready) return;
+    try { D.hostname = await D.desk.os.hostname(); } catch (_) { D.hostname = ""; }
+    try { const home = await D.desk.os.homedir(); D.logRootWin = home ? home.replace(/[\\/]+$/, "") + "\\.claude\\projects" : ""; } catch (_) { D.logRootWin = ""; }
+    try { D.local = await loadLocal(); }
+    catch (e) { D.scanErr = "Couldn't open this computer's Token Split file: " + shortErr(e); render(); return; }
+    D.ready = true; render(); setupTray();
+    if (D.local.person) scheduleScan(400);
+  }
+  async function refreshPerm(tries) {
+    try { D.perm = await D.desk.permissions.state("full-access"); } catch (_) { D.perm = "unavailable"; }
+    render();
+    if (D.perm === "granted") await startEngine();
+    else if (D.perm === "unavailable" && tries < 4) setTimeout(() => refreshPerm(tries + 1), 3000);
+  }
+  async function requestAccess() {
+    try { const res = await D.desk.permissions.request(["full-access", "menu-bar"]); D.perm = res["full-access"]; }
+    catch (e) { D.scanErr = "Couldn't ask for access: " + shortErr(e); }
+    render();
+    if (D.perm === "granted") await startEngine();
+  }
+  async function managePerms() {
+    try { await D.desk.permissions.manage(); } catch (_) { /* panel did not open */ }
+    refreshPerm(0);
+  }
+  async function installApp() {
+    try { const r = await D.desk.install.request(); if (r === "installed") D.installState = "installed"; }
+    catch (e) { S.ui.err = "Couldn't start the install: " + shortErr(e); }
+    render();
+  }
+  async function initDesktop() {
+    let desk = null;
+    try { desk = window.claude && typeof window.claude.use === "function" ? await window.claude.use("desktop") : null; } catch (_) { desk = null; }
+    D.desk = desk;
+    if (desk && desk.fs) {
+      D.mode = "app";
+      desk.app.dock.setIcon(drawIcon(256)).catch(() => {});
+      try { D.platform = await desk.os.platform(); } catch (_) { D.platform = ""; }
+      await refreshPerm(0);
+    } else {
+      D.mode = "browser";
+      D.installState = "unavailable";
+      if (desk && desk.install) { try { D.installState = await desk.install.state(); } catch (_) { D.installState = "unavailable"; } }
+      render();
+    }
+  }
+
+  /* ================= settings editing ================= */
+  function toggleSettings() {
+    if (S.ui.draft) S.ui.draft = null;
+    else S.ui.draft = { ...S.settings, people: S.settings.people.map((p) => ({ ...p })) };
+    S.ui.err = ""; render();
+  }
+  const draftSum = (d) => d.people.reduce((a, p) => a + (Number.isFinite(p.share) ? p.share : 0), 0);
+  function evenShares(d) {
+    const n = d.people.length, each = r1(100 / n);
+    d.people.forEach((p, i) => { p.share = i === n - 1 ? r1(100 - each * (n - 1)) : each; });
+  }
+  function updateSum() {
+    const d = S.ui.draft, el = document.getElementById("set-sum");
+    if (!d || !el) return;
+    const sum = draftSum(d);
+    el.textContent = `Shares add up to ${pct(sum)}.`;
+    el.className = "hint" + (Math.abs(sum - 100) > 0.5 ? " bad" : "");
+  }
+  function addPerson() {
+    const d = S.ui.draft;
+    if (!d || d.people.length >= MAX_PEOPLE) return;
+    const used = new Set(d.people.map((p) => p.id));
+    let k = 1;
+    while (used.has("p" + k)) k++;
+    d.people.push({ id: "p" + k, name: "Person " + k, share: r1(100 / (d.people.length + 1)) });
+    S.ui.focus = "set-name-p" + k;
+    render();
+  }
+  function saveSettings(ev) {
+    ev.preventDefault();
+    const d = S.ui.draft;
+    if (!d) return;
+    const fail = (m) => { S.ui.err = m; render(); };
+    d.weekStart = Number(val("set-week"));
+    const sinceVal = val("set-since");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(sinceVal)) return fail("Pick the date to start counting from.");
+    const since = keyToDate(sinceVal).getTime();
+    if (since > Date.now()) return fail("The start date can't be in the future.");
+    if (d.people.some((p) => !p.name.trim())) return fail("Give everyone a name.");
+    if (d.split === "custom") {
+      if (d.people.some((p) => !(p.share > 0))) return fail("Every share needs to be more than 0%.");
+      const sum = draftSum(d);
+      if (Math.abs(sum - 100) > 0.5) return fail(`Shares add up to ${pct(sum)}. Make them total 100%.`);
+    }
+    const n = d.people.length;
+    const doc = {
+      people: d.people.map((p) => ({ id: p.id, name: p.name.trim().slice(0, 30), share: d.split === "custom" ? r1(p.share) : r1(100 / n) })),
+      split: d.split, weekStart: d.weekStart, since,
+    };
+    act(async () => { await tryTwice(() => S.db.doc("state/settings").set(doc)); S.ui.draft = null; }, "Settings saved.");
+  }
+  const val = (id) => { const el = document.getElementById(id); return el ? el.value : ""; };
+
+  /* ================= views ================= */
+  const disabledW = () => !canWrite() || S.busy;
+
+  function buildHeader() {
+    const n = S.settings.people.length;
+    return h("header", { class: "top" },
+      h("div", { class: "brand" },
+        h("h1", null, "Token Split"),
+        h("p", { class: "lede" }, `One Claude Pro plan, ${COUNT[n] || n} people. Each computer counts its own Claude Code messages, weights them by model, and this page shows who has used more than their share. Nothing to type.`)),
+      h("button", { id: "btn-settings", class: "btn", type: "button", "aria-expanded": S.ui.draft ? "true" : "false", onclick: toggleSettings },
+        S.ui.draft ? "Close settings" : "Settings"));
+  }
+
+  function buildThisComputer() {
+    if (D.mode === "loading") return null;
+    if (D.mode === "browser") {
+      let action;
+      if (D.installState === "available") {
+        action = h("div", { class: "row" },
+          h("button", { id: "btn-install", type: "button", class: "btn primary", onclick: installApp }, "Install as app"),
+          h("span", { class: "hint" }, "Then open Token Split from the Start menu and pick your name."));
+      } else if (D.installState === "installed") {
+        action = h("p", { class: "hint strong" }, "Token Split is installed on this computer. Open it from the Start menu or Dock to count this computer's usage.");
+      } else {
+        action = h("p", { class: "hint" }, "Open this page in the Claude desktop app on each computer and choose Install as app from the page's menu.");
+      }
+      return h("section", { class: "card device-card", "aria-labelledby": "dev-h" },
+        h("h2", { id: "dev-h" }, "Count automatically on each computer"),
+        h("p", { class: "hint" }, "Counting happens in the Token Split app, which reads the token counts Claude Code already saves on each computer. Each person installs it once and picks their name."),
+        action);
+    }
+    if (D.perm !== "granted") {
+      let body;
+      if (D.perm === "denied") {
+        body = h("div", { class: "row" },
+          h("button", { id: "btn-perms", type: "button", class: "btn primary", onclick: managePerms }, "Open permissions"),
+          h("span", { class: "hint" }, "Access is turned off. Turn on full access so this app can read the logs."));
+      } else if (D.perm === "unavailable") {
+        body = h("div", { class: "row" },
+          h("button", { id: "btn-recheck", type: "button", class: "btn", onclick: () => refreshPerm(4) }, "Check again"),
+          h("span", { class: "hint" }, "Claude hasn't confirmed access for this app yet. If this stays, quit Token Split and open it again."));
+      } else {
+        body = h("div", { class: "row" },
+          h("button", { id: "btn-allow", type: "button", class: "btn primary", onclick: requestAccess }, "Allow access"),
+          h("span", { class: "hint" }, "Claude will ask you to confirm. After each update to this app it asks once more."));
+      }
+      return h("section", { class: "card device-card", "aria-labelledby": "dev-h" },
+        h("h2", { id: "dev-h" }, "Let Token Split read Claude Code's logs"),
+        h("p", { class: "hint" }, "It reads the token counts Claude Code saves in the .claude/projects folder in your home folder. It never changes those files, and only daily totals leave this computer."),
+        body,
+        D.scanErr && h("p", { class: "error" }, D.scanErr));
+    }
+    if (!D.ready) {
+      return h("section", { class: "card device-card" },
+        D.scanErr ? h("p", { class: "error" }, D.scanErr) : h("p", { class: "hint" }, "Opening this computer's Token Split file…"));
+    }
+    const L = D.local;
+    if (!L.person || S.ui.changePerson) {
+      return h("section", { class: "card device-card", "aria-labelledby": "dev-h" },
+        h("h2", { id: "dev-h" }, L.person ? "Change whose computer this is" : "Whose computer is this?"),
+        h("p", { class: "hint" }, L.person
+          ? "Everything this computer has counted moves to the person you pick."
+          : "Its Claude Code usage counts for the person you pick. You only do this once."),
+        h("div", { class: "row" },
+          S.settings.people.map((p) => h("button", { id: `pick-${p.id}`, type: "button", class: `btn tinted ${colorClass(p.id)}`, onclick: () => choosePerson(p.id) },
+            h("span", { class: "chip" }), p.name)),
+          L.person && h("button", { type: "button", class: "btn ghost", onclick: () => { S.ui.changePerson = false; render(); } }, "Cancel")));
+    }
+    let status;
+    if (D.scanning) status = D.firstScan ? "Reading this computer's Claude Code logs for the first time. This can take a minute." : "Checking for new Claude Code messages…";
+    else if (D.lastScan) status = `Checked at ${fmtTime(D.lastScan)} · ${D.lastAdded} new ${D.lastAdded === 1 ? "message" : "messages"} · checks every minute while open`;
+    else status = "Waiting for the shared ledger…";
+    return h("section", { class: `card device-card linked ${colorClass(L.person)}`, "aria-label": "This computer" },
+      h("div", { class: "dev-row" },
+        h("div", { class: "dev-text" },
+          h("p", { class: "dev-title" }, h("span", { class: "chip" }), `This computer counts for ${nameOf(L.person)}`),
+          h("p", { class: "dev-sub" }, status)),
+        h("div", { class: "row" },
+          h("button", { id: "btn-scan", type: "button", class: "btn", disabled: D.scanning, onclick: () => scheduleScan(0) }, "Check now"),
+          h("button", { id: "btn-change", type: "button", class: "btn ghost", onclick: () => { S.ui.changePerson = true; render(); } }, "Change person"))),
+      D.scanErr && h("p", { class: "error" }, D.scanErr),
+      D.warn && h("p", { class: "hint" }, D.warn),
+      D.skipped > 0 && h("p", { class: "hint" }, `${D.skipped} log ${D.skipped === 1 ? "file" : "files"} couldn't be read and ${D.skipped === 1 ? "was" : "were"} skipped.`));
+  }
+
+  function buildNotices() {
+    const out = [];
+    if (S.conn === "nodb") out.push(h("p", { class: "notice" }, "The shared ledger lives on claude.ai. Open this page there, or in the Claude desktop app, signed in to the shared account."));
+    else if (S.conn === "slow") out.push(h("p", { class: "notice" }, "Can't reach the shared ledger yet. Check your connection. This computer keeps counting and catches up once it connects."));
+    else if (S.conn === "error") out.push(h("p", { class: "error" }, S.connErr));
+    if (S.ui.err) out.push(h("p", { class: "error", role: "alert" }, S.ui.err));
+    out.push(h("p", { class: "status", role: "status" }, S.ui.msg || ""));
+    return out;
+  }
+
+  function stackBar(values, cls, label) {
+    let x = 0;
+    const segs = [];
+    for (const [id, v0] of values) {
+      const v = Math.max(0, Math.min(v0, 100 - x));
+      if (v > 0) segs.push(h("div", { class: `seg ${colorClass(id)}`, style: `left:${x}%;width:${v}%` }));
+      x += v;
+    }
+    return h("div", { class: "meter " + cls, role: "img", "aria-label": label }, segs);
+  }
+
+  function dailyChart(bpd, keys) {
+    const ppl = S.settings.people;
+    const totals = keys.map((k) => ppl.reduce((a, p) => a + ((bpd[p.id][k] && bpd[p.id][k].c) || 0), 0));
+    const max = Math.max(...totals);
+    const today = dayKey(Date.now());
+    return h("div", { class: "chart" },
+      h("div", { class: "chart-top" }, h("span", { class: "eyebrow" }, "By day"), h("span", { class: "num" }, max > 0 ? `top: ${fmtUsd(max)}` : "")),
+      h("div", { class: "days" }, keys.map((k, i) => {
+        const t = totals[i];
+        const label = `${DAYS[keyToDate(k).getDay()]}: ${fmtUsd(t)}` + (t > 0 ? " (" + ppl.map((p) => `${p.name} ${fmtUsd((bpd[p.id][k] && bpd[p.id][k].c) || 0)}`).join(", ") + ")" : "");
+        return h("div", { class: "dcol", role: "img", "aria-label": label, title: label },
+          t > 0 && h("div", { class: "dstack", style: `height:${(t / max) * 100}%` },
+            ppl.map((p) => { const v = (bpd[p.id][k] && bpd[p.id][k].c) || 0; return v > 0 ? h("div", { class: `dseg ${colorClass(p.id)}`, style: `height:${(v / t) * 100}%` }) : null; })));
+      })),
+      h("div", { class: "dlabels", "aria-hidden": "true" }, keys.map((k) => h("span", { class: k === today ? "today" : null }, DAYS_SHORT[keyToDate(k).getDay()]))));
+  }
+
+  function personCard(p, t, total) {
+    const fair = sharePct(p.id);
+    const actual = total > 0 ? (t.c / total) * 100 : 0;
+    const diff = actual - fair;
+    const live = isLive(p.id);
+    let pill;
+    if (!(total > 0)) pill = h("span", { class: "pill" }, "no usage yet");
+    else if (Math.abs(diff) < 0.5) pill = h("span", { class: "pill" }, "even");
+    else if (diff > 0) pill = h("span", { class: "pill warn" }, `${fmtNum(diff)} pts over`);
+    else pill = h("span", { class: "pill ok" }, `${fmtNum(-diff)} pts under`);
+    return h("div", { class: `person ${colorClass(p.id)}${live ? " is-live" : ""}` },
+      h("div", { class: "person-head" }, h("span", { class: "chip" }), h("h3", null, p.name)),
+      h("p", { class: "big num" }, fmtUsd(t.c)),
+      h("p", { class: "meta" }, total > 0 ? `${pct(actual)} of this week's usage · fair share ${pct(fair)}` : `Fair share ${pct(fair)}`),
+      t.n > 0 && h("p", { class: "meta num" }, `${fmtTok(t.i + t.w)} in · ${fmtTok(t.o)} out · ${fmtTok(t.r)} cache reads · ${t.n.toLocaleString()} msgs`),
+      t.c > 0 && h("p", { class: "meta" }, mixText(t.m, t.c)),
+      h("div", { class: "person-foot" }, pill, live && h("span", { class: "pill live" }, h("span", { class: "dot" }), "Using Claude Code now")));
+  }
+
+  function buildWeek() {
+    const w = viewedWeek();
+    const isNow = S.weekOffset === 0;
+    const ppl = S.settings.people;
+    const bpd = byPersonDay();
+    const tots = {};
+    let total = 0, msgs = 0, tokens = 0;
+    for (const p of ppl) { const t = sumKeys(bpd[p.id], w.keys); tots[p.id] = t; total += t.c; msgs += t.n; tokens += t.i + t.o + t.w + t.r; }
+    const actualVals = ppl.map((p) => [p.id, total > 0 ? (tots[p.id].c / total) * 100 : 0]);
+    const fairVals = ppl.map((p) => [p.id, sharePct(p.id)]);
+    const startsAfter = S.settings.since >= w.end;
+    return h("section", { class: "card", "aria-labelledby": "week-h" },
+      h("div", { class: "week-head" },
+        h("div", { class: "week-title" },
+          h("h2", { id: "week-h" }, isNow ? "This week" : `Week of ${fmtShortDay(w.start)}`),
+          h("p", { class: "muted small" }, `${fmtDay(w.start)} – ${fmtDay(w.end - DAY)}`)),
+        h("div", { class: "row tight" },
+          !isNow && h("button", { id: "wk-now", type: "button", class: "btn sm ghost", onclick: () => goWeek(0) }, "This week"),
+          h("button", { id: "wk-prev", type: "button", class: "btn icon", "aria-label": "Previous week", onclick: () => goWeek(S.weekOffset - 1) }, "‹"),
+          h("button", { id: "wk-next", type: "button", class: "btn icon", "aria-label": "Next week", disabled: isNow, onclick: () => goWeek(S.weekOffset + 1) }, "›"))),
+      total > 0
+        ? h("p", { class: "summary" },
+            h("span", null, h("strong", null, fmtUsd(total)), " weighted"),
+            h("span", null, h("strong", null, fmtTok(tokens)), " tokens"),
+            h("span", null, h("strong", null, msgs.toLocaleString()), " messages"))
+        : h("p", { class: "muted" }, startsAfter
+            ? `Counting starts on ${fmtDay(S.settings.since)}, after this week.`
+            : S.devices.length ? "No Claude Code usage counted for this week yet." : "Nothing counted yet. Install Token Split on each computer to start."),
+      h("div", { class: "bars" },
+        h("span", { class: "eyebrow" }, "Actual"),
+        stackBar(actualVals, "", "Actual split: " + ppl.map((p, i) => `${p.name} ${pct(actualVals[i][1])}`).join(", ")),
+        h("span", { class: "eyebrow" }, "Fair"),
+        stackBar(fairVals, "fair", "Fair split: " + ppl.map((p, i) => `${p.name} ${pct(fairVals[i][1])}`).join(", "))),
+      h("div", { class: "legend" }, ppl.map((p, i) => h("span", { class: colorClass(p.id) }, h("span", { class: "chip" }), p.name, " ",
+        h("span", { class: "num muted" }, total > 0 ? `${pct(actualVals[i][1])} vs ${pct(fairVals[i][1])}` : pct(fairVals[i][1]))))),
+      h("div", { class: `people n${ppl.length}` }, ppl.map((p) => personCard(p, tots[p.id], total))),
+      dailyChart(bpd, w.keys));
+  }
+  function goWeek(off) { S.weekOffset = Math.min(0, off); render(); }
+
+  function buildBalance() {
+    const ppl = S.settings.people;
+    const bpd = byPersonDay();
+    const allKeys = new Set();
+    for (const p of ppl) for (const k of Object.keys(bpd[p.id])) allKeys.add(k);
+    const keys = [...allKeys].sort();
+    const totals = {};
+    let tot = 0;
+    for (const p of ppl) { totals[p.id] = sumKeys(bpd[p.id], keys).c; tot += totals[p.id]; }
+    if (!(tot > 0)) {
+      return h("section", { class: "card", "aria-labelledby": "bal-h" },
+        h("h2", { id: "bal-h" }, "Running balance"),
+        h("p", { class: "muted" }, `Counting from ${fmtDay(S.settings.since)}. Once usage comes in, this shows who has used more than their share across all weeks, and who should go first next.`));
+    }
+    const rows = ppl.map((p) => { const fair = (tot * sharePct(p.id)) / 100; return { p, used: totals[p.id], fair, diff: totals[p.id] - fair }; });
+    const under = rows.reduce((m, r) => (r.diff < m.diff ? r : m), rows[0]);
+    const spread = rows.reduce((m, r) => Math.max(m, Math.abs(r.diff) / tot), 0);
+    const weeksMap = new Map();
+    for (const k of keys) {
+      const ws = weekStartDate(keyToDate(k)).getTime();
+      if (!weeksMap.has(ws)) weeksMap.set(ws, []);
+      weeksMap.get(ws).push(k);
+    }
+    const nowWs = weekStartDate(new Date()).getTime();
+    const weeks = [...weeksMap.entries()].sort((a, b) => b[0] - a[0]).slice(0, 8);
+    return h("section", { class: "card", "aria-labelledby": "bal-h" },
+      h("div", { class: "card-head" },
+        h("h2", { id: "bal-h" }, "Running balance"),
+        h("p", { class: "muted small" }, `Since ${fmtDay(S.settings.since)}`)),
+      h("p", { class: "verdict" }, spread < 0.005 ? "Everyone is even." : `${under.p.name} is furthest behind, so they get first go next.`),
+      h("div", { class: "table-wrap" },
+        h("table", null,
+          h("thead", null, h("tr", null,
+            h("th", { scope: "col" }, "Person"), h("th", { scope: "col", class: "r" }, "Used"),
+            h("th", { scope: "col", class: "r" }, "Fair share"), h("th", { scope: "col", class: "r" }, "Difference"))),
+          h("tbody", null, rows.map((r) => h("tr", null,
+            h("td", null, h("div", { class: `who ${colorClass(r.p.id)}` }, h("span", { class: "chip" }), h("span", null, r.p.name))),
+            h("td", { class: "r num" }, fmtUsd(r.used)),
+            h("td", { class: "r num" }, fmtUsd(r.fair)),
+            h("td", { class: "r" }, Math.abs(r.diff) / tot < 0.005
+              ? h("span", { class: "pill" }, "even")
+              : r.diff > 0 ? h("span", { class: "pill warn" }, `${fmtUsd(r.diff)} over`) : h("span", { class: "pill ok" }, `${fmtUsd(-r.diff)} under`))))))),
+      weeks.length > 0 && h("div", { class: "weeks" },
+        h("h3", { class: "eyebrow", style: "margin-bottom:4px" }, "Past weeks"),
+        weeks.map(([ws, wk]) => {
+          const vals = ppl.map((p) => [p.id, sumKeys(bpd[p.id], wk).c]);
+          const wt = vals.reduce((a, v) => a + v[1], 0);
+          const off = Math.round((ws - nowWs) / (7 * DAY));
+          return h("button", { type: "button", class: `week-row${off === S.weekOffset ? " on" : ""}`, onclick: () => goWeek(off), "aria-label": `Show the week of ${fmtShortDay(ws)}` },
+            h("span", { class: "wk" }, fmtShortDay(ws)),
+            stackBar(vals.map(([id, v]) => [id, wt > 0 ? (v / wt) * 100 : 0]), "mini", ppl.map((p, i) => `${p.name} ${fmtUsd(vals[i][1])}`).join(", ")),
+            h("span", { class: "wk-nums num" }, vals.map(([id, v]) => h("span", { class: colorClass(id) }, h("span", { class: "chip" }), fmtUsd(v)))));
+        })));
+  }
+
+  function buildDevices() {
+    const list = [...S.devices].sort((a, b) => (a.person || "z").localeCompare(b.person || "z") || a.label.localeCompare(b.label));
+    const mine = D.local && D.local.deviceId;
+    return h("section", { class: "card", "aria-labelledby": "devs-h" },
+      h("div", { class: "card-head" },
+        h("h2", { id: "devs-h" }, "Computers"),
+        list.length > 0 && h("p", { class: "muted small" }, `${list.length} linked`)),
+      list.length === 0
+        ? h("p", { class: "muted" }, "No computers linked yet. Install Token Split on each computer and pick whose it is.")
+        : h("div", { class: "devices" }, list.map((dev) => h("div", { class: `device ${colorClass(dev.person)}` },
+            h("div", { class: "device-main" },
+              h("p", { class: "device-name" }, h("span", { class: "chip" }), h("span", null, dev.label), h("span", { class: "muted" }, `· ${dev.person ? nameOf(dev.person) : "not linked to anyone"}`),
+                dev.id === mine && h("span", { class: "pill" }, "this computer")),
+              h("p", { class: "hint" }, "Latest message counted ", ago(dev.lastActivity), " · totals saved ", ago(dev.updatedAt))),
+            S.ui.confirmDev === dev.id
+              ? h("span", { class: "confirm" }, "Remove its totals?",
+                  h("button", { type: "button", class: "btn sm danger", disabled: disabledW(), onclick: () => removeDevice(dev) }, "Remove"),
+                  h("button", { type: "button", class: "btn sm ghost", onclick: () => { S.ui.confirmDev = null; render(); } }, "Keep"))
+              : h("button", { type: "button", class: "btn sm ghost", disabled: disabledW(), onclick: () => { S.ui.confirmDev = dev.id; render(); } }, "Remove")))),
+      list.length > 0 && h("p", { class: "hint" }, "Removing a computer deletes its totals here. If the app is still installed on it, they come back the next time it counts a message."));
+  }
+
+  function buildHow() {
+    return h("section", { class: "card how", "aria-labelledby": "how-h" },
+      h("h2", { id: "how-h" }, "What counts and what doesn't"),
+      h("ul", null,
+        h("li", null, h("strong", null, "Counted automatically: "), "every Claude Code message on a computer with Token Split installed, in the terminal, VS Code, JetBrains or the desktop app's Code tab. The app reads the token counts Claude Code saves for each reply and checks every minute while it's open."),
+        h("li", null, h("strong", null, "Weighted by model: "), "each reply is priced at Anthropic's API list prices, so an Opus token counts for more than a Haiku token, roughly the way the plan limit counts them. The $ figures are a weight. Nobody pays them."),
+        h("li", null, h("strong", null, "Not counted: "), "chats on claude.ai, in the desktop app's chat, and on phones. Anthropic shows one usage meter for the whole account and nothing a program can split by person. To keep things fair, do heavy work in Claude Code."),
+        h("li", null, h("strong", null, "Catching up: "), "if the app was closed, it counts what it missed the next time it opens, up to 30 days back, which is how long Claude Code keeps its logs by default.")));
+  }
+
+  function buildSettings() {
+    const d = S.ui.draft;
+    if (!d) return null;
+    const n = d.people.length;
+    const sum = draftSum(d);
+    const radio = (id, value, label) => h("label", { class: "radio", for: id },
+      h("input", { type: "radio", id, name: "split", value, checked: d.split === value,
+        onchange: () => { if (value === "custom" && d.split !== "custom") evenShares(d); d.split = value; render(); } }),
+      label);
+    return h("section", { class: "card", "aria-labelledby": "set-h" },
+      h("h2", { id: "set-h" }, "Settings"),
+      h("form", { class: "set-form", onsubmit: saveSettings },
+        h("fieldset", null,
+          h("legend", null, "People"),
+          h("div", { class: "row" }, radio("set-split-even", "even", "Even split"), radio("set-split-custom", "custom", "Custom shares")),
+          h("div", { class: "ppl-list" }, d.people.map((p, i) => {
+            const locked = linked(p.id);
+            return h("div", { class: `ppl-row ${colorClass(p.id)}` },
+              h("span", { class: "chip" }),
+              h("label", { for: `set-name-${p.id}`, class: "sr" }, `Name of person ${i + 1}`),
+              h("input", { id: `set-name-${p.id}`, class: "name-in", type: "text", maxlength: "30", autocomplete: "off", value: p.name, oninput: (ev) => { p.name = ev.target.value; } }),
+              d.split === "custom"
+                ? h("div", { class: "pct-field" },
+                    h("label", { for: `set-share-${p.id}`, class: "sr" }, `Share for person ${i + 1}`),
+                    h("input", { id: `set-share-${p.id}`, class: "share-in", type: "text", inputmode: "decimal", autocomplete: "off", value: String(p.share),
+                      oninput: (ev) => { const v = Number(String(ev.target.value).replace(",", ".")); p.share = Number.isFinite(v) ? v : 0; updateSum(); } }),
+                    h("span", { class: "muted", "aria-hidden": "true" }, "%"))
+                : h("span", { class: "num muted small" }, pct(100 / n)),
+              h("button", { type: "button", class: "btn sm ghost", disabled: n <= 2 || locked,
+                title: locked ? "A computer is linked to this person, so they stay on the list." : null,
+                onclick: () => { d.people.splice(i, 1); render(); } }, "Remove"));
+          })),
+          d.split === "custom" && h("p", { id: "set-sum", class: "hint" + (Math.abs(sum - 100) > 0.5 ? " bad" : "") }, `Shares add up to ${pct(sum)}.`),
+          h("div", { class: "row" },
+            n < MAX_PEOPLE && h("button", { id: "set-add", type: "button", class: "btn sm", onclick: addPerson }, "Add person"),
+            h("span", { class: "hint" }, `Up to ${MAX_PEOPLE} people. Anyone with a linked computer stays on the list.`))),
+        h("fieldset", null,
+          h("legend", null, "Counting"),
+          h("div", { class: "row" },
+            h("label", { for: "set-since" }, "Count usage from"),
+            h("input", { id: "set-since", type: "date", value: dayKey(d.since), max: dayKey(Date.now()) })),
+          h("p", { class: "hint" }, "Changing this makes every computer recount from that date the next time its app runs. Claude Code keeps about 30 days of logs."),
+          h("div", { class: "row" },
+            h("label", { for: "set-week" }, "Weeks start on"),
+            h("select", { id: "set-week" }, DAYS.map((dn, i) => h("option", { value: String(i), selected: i === d.weekStart }, dn)))),
+          h("p", { class: "hint" }, "Match the day your plan's weekly limit resets, shown on claude.ai under Settings → Usage.")),
+        h("div", { class: "row" },
+          h("button", { type: "submit", class: "btn primary", disabled: disabledW() }, "Save settings"),
+          h("button", { type: "button", class: "btn ghost", onclick: toggleSettings }, "Cancel"))));
+  }
+
+  function build() {
+    const frag = document.createDocumentFragment();
+    frag.append(buildHeader());
+    const set = buildSettings();
+    if (set) frag.append(set);
+    const comp = buildThisComputer();
+    if (comp) frag.append(comp);
+    frag.append(...buildNotices(), buildWeek(), buildBalance(), buildDevices(), buildHow());
+    return frag;
+  }
+
+  function render() {
+    const prev = {};
+    app.querySelectorAll("input[id], select[id]").forEach((el) => { if (el.type !== "radio" && el.type !== "checkbox") prev[el.id] = el.value; });
+    const ae = document.activeElement;
+    const focusId = ae && app.contains(ae) && ae.id ? ae.id : null;
+    app.replaceChildren(build());
+    for (const id in prev) { const el = document.getElementById(id); if (el && el.type !== "radio" && el.type !== "checkbox") el.value = prev[id]; }
+    const want = S.ui.focus || focusId;
+    S.ui.focus = null;
+    if (want) { const el = document.getElementById(want); if (el) el.focus(); }
+  }
+
+  /* ================= shared ledger connection ================= */
+  async function connect() {
+    const timer = setTimeout(() => { if (S.conn === "connecting") { S.conn = "slow"; render(); } }, 10000);
+    let db = null;
+    try { db = window.claude && typeof window.claude.use === "function" ? await window.claude.use("db") : null; } catch (_) { db = null; }
+    if (!db) { clearTimeout(timer); S.conn = "nodb"; render(); return; }
+    S.db = db;
+    const live = { settings: false, devices: false };
+    const fail = (e) => {
+      clearTimeout(timer); S.conn = "error";
+      S.connErr = e && e.code === "unavailable" ? "The shared ledger stopped updating. Reload the page to reconnect." : errText(e);
+      render();
+    };
+    const mark = (k, meta) => {
+      if (meta && !meta.fromCache) {
+        live[k] = true;
+        if (live.settings && live.devices && S.conn !== "error" && S.conn !== "live") {
+          clearTimeout(timer); S.conn = "live";
+          if (D.ready && D.needPush) scheduleScan(1000);
+        }
+      }
+    };
+    try {
+      db.doc("state/settings").onSnapshot((s) => {
+        S.settings = readSettings(s.exists ? s.data() : null);
+        S.got.settings = true; mark("settings", s.metadata); render();
+        if (D.ready && D.local && D.local.person && (!D.lastScan || D.local.scanSince !== S.settings.since) && !D.scanning) scheduleScan(300);
+      }, fail);
+      db.collection("devices").onSnapshot((q) => {
+        S.devices = q.docs.map((d) => readDevice(d.id, d.data())).filter(Boolean);
+        S.got.devices = true; mark("devices", q.metadata); render();
+      }, fail);
+    } catch (e) { fail(e); }
+  }
+
+  setInterval(() => {
+    document.querySelectorAll(".ago").forEach((el) => { el.textContent = fmtAgo(Number(el.dataset.ts)); });
+    if (!S.ui.draft) render();
+  }, 60000);
+  window.addEventListener("focus", () => { if (D.ready && D.local && D.local.person && !D.scanning && Date.now() - D.lastScan > 15000) scheduleScan(0); });
+
+  render();
+  connect();
+  initDesktop();
+})();
+</script>
